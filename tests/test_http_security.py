@@ -619,3 +619,83 @@ async def test_material_request_from_pdf_page(client):
     payload["sources"][0]["page"] = 2
     response = await http.post(url, json=payload, headers=authorization(users[0]))
     assert response.status_code == 422
+
+
+async def test_energy_shift_summary_and_idempotency(client):
+    http, users, projects, _, _ = client
+    headers = authorization(users[0])
+    url = f"/api/v1/projects/{projects[0].id}/field"
+    plan = {
+        "id": str(uuid4()),
+        "data": {
+            "kind": "plan",
+            "work": "Кабель",
+            "section": "КЛ",
+            "quantity": "250",
+            "unit": "м",
+            "start": "2026-01-01",
+            "end": "2026-02-01",
+            "foreman": str(users[0].id),
+        },
+    }
+    assert (await http.post(url, headers=headers, json=plan)).status_code == 200
+    shift = {
+        "id": str(uuid4()),
+        "data": {
+            "kind": "shift",
+            "plan": plan["id"],
+            "day": "2026-01-02",
+            "quantity": "32",
+            "crew": "Монтаж",
+            "blocker": "Очікуємо муфти",
+        },
+    }
+    for _ in range(2):
+        assert (await http.post(url, headers=headers, json=shift)).status_code == 200
+    result = (await http.get("/api/v1/field/summary", headers=headers)).json()
+    assert len(result) == 1
+    assert float(result[0]["works"][0]["actual"]) == 32
+    assert result[0]["works"][0]["blocker"] == "Очікуємо муфти"
+    assert (await http.get(url, headers=authorization(users[1]))).status_code == 404
+
+
+async def test_preview_compares_real_uploaded_pdf(client):
+    http, users, projects, _, _ = client
+    headers = authorization(users[0])
+    base = f"/api/v1/projects/{projects[0].id}/documents"
+    pdf = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=100, height=100)
+    writer.write(pdf)
+    doc = await http.post(
+        base, headers=headers, files={"file": ("s.pdf", pdf.getvalue(), "application/pdf")}
+    )
+    assert doc.status_code == 201
+    url = f"{base}/{doc.json()['id']}/preview"
+    assert (await http.get(url + "/2", headers=headers)).status_code == 404
+    result = await http.get(url + "/1", headers=headers)
+    assert result.status_code == 200
+    assert result.content.startswith(b"\x89PNG")
+
+
+async def test_mapped_routes_and_circuits(client):
+    http, users, projects, _, _ = client
+    url = f"/api/v1/projects/{projects[0].id}/field"
+    headers = authorization(users[0])
+    for data in [
+        {"kind": "route", "name": "Лінія", "points": [[30, 50], [31, 51]]},
+        {
+            "kind": "circuit",
+            "name": "Л1",
+            "source": "А",
+            "destination": "Б",
+            "equipment": "Вимикач",
+        },
+    ]:
+        assert (
+            await http.post(url, headers=headers, json={"id": str(uuid4()), "data": data})
+        ).status_code == 200
+    assert {r["kind"] for r in (await http.get(url, headers=headers)).json()} == {
+        "route",
+        "circuit",
+    }
