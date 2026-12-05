@@ -18,7 +18,8 @@ jobs:
           cd /opt/construction-os
           docker ps -a --format '{{.Label "com.docker.compose.project"}}:{{.Label "com.docker.compose.service"}}' | awk '/^construction-os:(api|db|redis|caddy)$/ {core++;next} {other++} END {print "Core containers:",core+0,"Other containers:",other+0}'
           docker compose ls -a --format json | python3 -c 'import json,sys; print("Other Compose projects:",sum(p["Name"]!="construction-os" for p in json.load(sys.stdin)))'
-          find /opt /srv /var/www /home -xdev -maxdepth 4 -type f \( -name compose.yaml -o -name docker-compose.yml -o -name package.json -o -name pyproject.toml \) ! -path '/opt/construction-os/*' ! -path '*/node_modules/*' -printf '%h\n' | sort -u | wc -l | awk '{print "Other application directory candidates:",$1}'
+          roots=(); for dir in /opt /srv /var/www /home; do if test -d "$dir"; then roots+=("$dir"); fi; done
+          find "${roots[@]}" -xdev -maxdepth 4 -type f \( -name compose.yaml -o -name docker-compose.yml -o -name package.json -o -name pyproject.toml \) ! -path '/opt/construction-os/*' ! -path '*/node_modules/*' -printf '%h\n' | sort -u | wc -l | awk '{print "Other application directory candidates:",$1}'
           docker compose -f compose.staging.yaml exec -T db sh -c 'psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
           SELECT 'Legacy database projects: ' || count(*) FROM projects WHERE created_at < timestamptz '2026-12-05 08:44:00+00';
           SELECT 'Current database projects: ' || count(*) FROM projects;
