@@ -235,3 +235,10 @@ class AccountAuditEvent(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     old_value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     new_value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class FieldRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin, ProjectOwnedMixin):
+    __tablename__ = "field_records"
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)

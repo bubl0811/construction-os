@@ -2,6 +2,7 @@
 const el = id => document.getElementById(id);
 let token = "";
 let busy = false;
+let identity;
 async function run(action) {
   if (busy) return;
   busy = true;
@@ -11,11 +12,11 @@ async function run(action) {
   catch (error) { el("status").textContent = error.message; }
   finally { busy = false; document.querySelector("main").inert = false; }
 }
-async function api(path, body) {
+async function api(path, body, method) {
   const headers = {};
   if (token) headers.Authorization = "Bearer " + token;
   if (typeof body === "string") headers["Content-Type"] = "application/json";
-  const response = await fetch("/api/v1" + path, {method:body ? "POST" : "GET", headers, body});
+  const response = await fetch("/api/v1" + path, {method:method || (body ? "POST" : "GET"), headers, body});
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(typeof error.detail === "string" ? error.detail : "Перевірте введені дані. Код " + response.status);
@@ -48,9 +49,9 @@ function renderRequest(item) {
   const details = document.createElement("p");
   details.textContent = info.join(" · ");
   article.append(details);
-  const rows = [["Матеріал","Од.","За проєктом","Запас, %","До закупівлі"]];
+  const rows = [["Матеріал","Од.","За проєктом","Запас, %","На складі","У дорозі","Поставка","До закупівлі"]];
   for (const row of item.result.items) {
-    rows.push([row.name,row.unit,row.quantity,row.reserve,row.order]);
+    rows.push([row.name,row.unit,row.quantity,row.reserve,row.stock || 0,row.inbound || 0,row.delivery || "",row.order]);
     const line = document.createElement("p");
     line.textContent = row.name + " — " + row.order + " " + row.unit;
     article.append(line);
@@ -71,12 +72,26 @@ function renderRequest(item) {
     setTimeout(() => URL.revokeObjectURL(url),1000);
   };
   article.append(button);
+  const stages = {draft:"Чернетка",checked:"Перевірено",approved:"Погоджено"};
+  const stage = document.createElement("p");
+  stage.textContent = "Стан заявки · " + stages[item.status];
+  article.append(stage);
+  if (item.status !== "approved" && canWriteField) {
+    const advance = document.createElement("button");
+    advance.textContent = item.status === "draft" ? "Перевірити заявку" : "Погодити заявку";
+    advance.onclick = () => run(async () => {
+      await api(base()+"/calculations/"+item.id+"/status",JSON.stringify({status:item.status === "draft" ? "checked" : "approved"}),"PATCH");
+      await refresh();
+    });
+    article.append(advance);
+  }
   return article;
 }
 async function refresh() {
   el("workspace").hidden = true;
   el("history").replaceChildren();
   el("documents").replaceChildren();
+  await renderSummary();
   if (!el("projects").value) return;
   const [docs, items] = await Promise.all([api(base()+"/documents"),api(base()+"/calculations")]);
   for (const doc of docs) {
@@ -85,6 +100,7 @@ async function refresh() {
     el("documents").add(option);
   }
   el("documents").onchange();
+  await loadField(docs);
   const requests = items.filter(item => item.calculation_type === "material_request");
   el("history").replaceChildren(...requests.map(renderRequest));
   if (!requests.length) el("history").textContent = "Заявок поки немає.";
@@ -98,6 +114,7 @@ async function projects(selected) {
 }
 async function enter(response) {
   token = response.access_token;
+  identity = await api("/auth/me");
   await projects();
   el("office").hidden = false;
   el("access").hidden = true;
@@ -126,7 +143,7 @@ function clearDraft() {
 form("request",async data => {
   const items = Array.from(el("lines").children,row => ({
     name:row.elements.material.value.trim(),unit:row.elements.unit.value,
-    quantity:row.elements.quantity.value,reserve:row.elements.reserve.value
+    quantity:row.elements.quantity.value,reserve:row.elements.reserve.value,stock:row.elements.stock.value,inbound:row.elements.inbound.value,delivery:row.elements.delivery.value || null
   }));
   await api(base()+"/calculations",JSON.stringify({
     title:data.get("title"),calculation_type:"material_request",input_data:{items},
@@ -136,7 +153,7 @@ form("request",async data => {
   await refresh();
 });
 el("documents").onchange = () => { el("page").max = el("documents").selectedOptions[0]?.dataset.pages || 1; };
-el("projects").onchange = () => run(async () => {clearDraft(); await refresh();});
+el("projects").onchange = () => run(async () => {for (const id of ["plan","shift","route","circuit","upload","join","employee"]) el(id).reset(); clearDraft(); await refresh();});
 el("add").onclick = addLine;
 el("logout").onclick = () => location.reload();
 addLine();
