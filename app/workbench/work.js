@@ -8,7 +8,11 @@ async function run(action) {
   busy = true;
   document.querySelector("main").inert = true;
   el("status").textContent = "Обробка…";
-  try { await action(); el("status").textContent = ""; }
+  try {
+    const result = await action();
+    el("status").textContent = "";
+    return result;
+  }
   catch (error) { el("status").textContent = error.message; }
   finally { busy = false; document.querySelector("main").inert = false; }
 }
@@ -41,6 +45,7 @@ function addLine() {
 }
 function renderRequest(item) {
   const article = document.createElement("article");
+  article.id="request-"+item.id;
   const heading = document.createElement("strong");
   heading.textContent = item.title;
   article.append(heading);
@@ -184,7 +189,12 @@ form("request",async data => {
 });
 el("page").oninput = () => el("candidates").replaceChildren();
 el("documents").onchange = () => {el("candidates").replaceChildren(); el("page").max = el("documents").selectedOptions[0]?.dataset.pages || 1; };
-el("projects").onchange = () => run(async () => {for (const id of ["plan","shift","route","circuit","upload","join","employee"]) el(id).reset(); clearDraft(); await refresh();});
+async function changeProject() {
+  for (const id of ["plan","shift","route","circuit","upload","join","employee"]) el(id).reset();
+  clearDraft();
+  await refresh();
+}
+el("projects").onchange = () => run(changeProject);
 el("add").onclick = addLine;
 el("logout").onclick = () => location.reload();
 addLine();

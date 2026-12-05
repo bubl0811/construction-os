@@ -22,6 +22,7 @@ function today() {
 }
 async function renderSummary() {
   const projects = await api("/field/summary");
+  renderDailyBrief(projects, today());
   const works = projects.flatMap(p=>p.works);
   el("projectCount").textContent=projects.length;
   el("planCount").textContent=works.length;
@@ -38,6 +39,99 @@ async function renderSummary() {
   const orders = projects.flatMap(p=>p.supplies.flatMap(s=>s.items.map(i=>[p.name,s.title,({draft:"На перевірку",checked:"На погодження",approved:"Погоджено"})[s.status],i.name,i.order+" "+i.unit,i.delivery || "—"])));
   if (orders.length) el("summary").append(table(["Об’єкт","Заявка","Стан","Матеріал","До закупівлі","Поставка"],orders));
 }
+const briefLabels = {
+  all: "Усі", late: "Прострочено", blocked: "Перешкоди",
+  today: "За графіком сьогодні", approve: "До погодження"
+};
+let briefFilter = "all";
+
+function dailyEntries(projects, day) {
+  const entries = [];
+  for (const project of projects) {
+    for (const work of project.works) {
+      if (Number(work.actual) >= Number(work.quantity)) continue;
+      const tags = [];
+      if (work.end < day) tags.push("late");
+      if (work.blocker) tags.push("blocked");
+      if (work.start <= day && day <= work.end) tags.push("today");
+      if (!tags.length) continue;
+      entries.push({
+        project, tags, due: work.end, plan: work.id, title: work.work,
+        detail: [work.section, work.responsible, work.actual+" / "+work.quantity+" "+work.unit,
+          "до "+work.end].filter(Boolean).join(" · "), blocker: work.blocker
+      });
+    }
+    for (const order of project.supplies) {
+      if (order.status === "checked") entries.push({
+        project, tags: ["approve"], order: order.id, title: order.title, due: "",
+        detail: "Позицій у заявці: "+order.items.length
+      });
+    }
+  }
+  const priority = ["late","blocked","approve","today"];
+  return entries.sort((a,b) => priority.indexOf(a.tags[0])-priority.indexOf(b.tags[0])
+    || a.due.localeCompare(b.due) || a.title.localeCompare(b.title,"uk"));
+}
+
+async function openBriefEntry(entry) {
+  const picker = el("projects");
+  if (picker.value !== entry.project.id) {
+    picker.value = entry.project.id;
+    if (!picker.value) { await projects(); throw new Error("Перелік доступних об’єктів змінився"); }
+    await changeProject();
+  }
+  creatingProject = false;
+  showPanel(entry.order ? "supplies" : "planning");
+  if (entry.order) {
+    const article = document.getElementById("request-"+entry.order);
+    if (article) article.tabIndex=-1;
+    return article;
+  }
+  const plannedWork = el("shift").elements.plan;
+  if (!el("shift").hidden && Array.from(plannedWork.options).some(o=>o.value===entry.plan)) {
+    plannedWork.value = entry.plan;
+    return plannedWork;
+  } else {
+    el("timeline").scrollIntoView({block:"start"});
+  }
+}
+
+function renderDailyBrief(projects, day) {
+  el("dailyBrief").hidden = projects.length === 0;
+  const entries = dailyEntries(projects, day);
+  function display() {
+    const filters = el("briefFilters");
+    const list = el("briefRows");
+    filters.replaceChildren();
+    list.replaceChildren();
+    for (const [key,label] of Object.entries(briefLabels)) {
+      const count = key === "all" ? entries.length : entries.filter(e=>e.tags.includes(key)).length;
+      const button = node("button",label+" ("+count+")");
+      button.type="button";
+      button.setAttribute("aria-pressed",String(briefFilter===key));
+      button.onclick=()=>{briefFilter=key;display();filters.querySelector('[aria-pressed="true"]').focus();};
+      filters.append(button);
+    }
+    const visible = entries.filter(e=>briefFilter==="all" || e.tags.includes(briefFilter));
+    if (!visible.length) list.append(node("p",briefFilter==="all" ? "На сьогодні робіт, відкритих перешкод і заявок до погодження немає." : "Записів за цим фільтром немає."));
+    for (const entry of visible) {
+      const row=node("article");
+      const content=node("div");
+      const label=node("small",entry.tags.map(t=>briefLabels[t]).join(" · "));
+      content.append(label,node("strong",entry.project.name+" · "+entry.title),node("p",entry.detail));
+      if (entry.blocker) content.append(node("p","Перешкода: "+entry.blocker));
+      const open=node("button",entry.order ? "До заявки" : "До роботи");
+      open.onclick=async()=>{
+        const target=await run(()=>openBriefEntry(entry));
+        target?.focus();
+      };
+      row.append(content,open);
+      list.append(row);
+    }
+  }
+  display();
+}
+
 function svgNode(parent,tag,attrs,text) {
   const n = document.createElementNS("http://www.w3.org/2000/svg",tag);
   Object.entries(attrs).forEach(([k,v]) => n.setAttribute(k,String(v)));

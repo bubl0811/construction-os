@@ -43,3 +43,13 @@ input,textarea,select{border-color:#b9c9c8;border-radius:6px;background:white;co
 @media(max-width:800px){#office{display:block}aside{padding:8px 12px}#tabs{display:flex;overflow-x:auto;flex-wrap:nowrap;gap:5px}#tabs button{flex:none;padding:8px 11px}#tabs button:last-child{margin:0;border:0}.desk{padding:22px 16px}.tools{flex-wrap:wrap}.desk-head{gap:10px}.metric .icon{width:16px;height:16px}header{padding:0 16px;gap:12px}header time{display:none}}
 @media(max-width:575px){#metrics{grid-template-columns:1fr 1fr;gap:8px}.metric{padding:12px 14px}.metric strong{font-size:26px}.modules{grid-template-columns:1fr}.module{min-height:68px;padding:13px}.intro{padding:17px}.intro>div{max-width:74%}.intro h2{font-size:23px}.intro p{font-size:14px}.tower{width:33%;opacity:.65}#create{padding:16px}#create label:first-child{flex-basis:100%}#create label:nth-child(2){min-width:0}#create input{min-width:0}#access{margin:28px 15px}#person{max-width:27vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tools select{max-width:70vw}section{padding:16px}.desk-head{margin-bottom:16px}}
 .brand b{display:grid;place-items:center}.brand b svg{width:27px;height:27px}.arrow{width:8px;height:8px;border-top:1.5px solid;border-right:1.5px solid;margin:5px 1px}
+#dailyBrief{margin-top:0}
+#briefFilters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+#briefFilters button{background:#fff;border-color:var(--edge);color:var(--ink);font-size:14px}
+#briefFilters button[aria-pressed=true]{background:var(--deep);color:white}
+#briefRows article{display:flex;justify-content:space-between;align-items:center;gap:14px}
+#briefRows article p{margin:3px 0;color:var(--mute)}
+#briefRows small,#briefRows strong{display:block}
+#briefRows small{color:#49665b}
+#briefRows article button{flex-shrink:0}
+@media(max-width:575px){#briefRows article{align-items:flex-start;flex-direction:column;gap:3px}}
