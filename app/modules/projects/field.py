@@ -159,6 +159,7 @@ async def summary(session: SessionDep, current_user: CurrentUser) -> list[dict[s
         if record.kind == "plan":
             work[str(record.id)] = {
                 **record.payload,
+                "id": record.id,
                 "project_id": record.project_id,
                 "actual": Decimal(0),
                 "blocker": "",
@@ -180,7 +181,12 @@ async def summary(session: SessionDep, current_user: CurrentUser) -> list[dict[s
     supplies: dict[UUID, list[dict[str, Any]]] = {}
     for order in orders:
         supplies.setdefault(order.project_id, []).append(
-            {"title": order.title, "status": order.status, "items": order.result.get("items", [])}
+            {
+                "id": order.id,
+                "title": order.title,
+                "status": order.status,
+                "items": order.result.get("items", []),
+            }
         )
     people = {
         str(uid): name
