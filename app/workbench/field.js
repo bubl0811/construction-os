@@ -22,6 +22,12 @@ function today() {
 }
 async function renderSummary() {
   const projects = await api("/field/summary");
+  const works = projects.flatMap(p=>p.works);
+  el("projectCount").textContent=projects.length;
+  el("planCount").textContent=works.length;
+  el("lateCount").textContent=works.filter(w=>w.end<today() && Number(w.actual)<Number(w.quantity)).length;
+  el("orderCount").textContent=projects.flatMap(p=>p.supplies).filter(s=>s.status==="checked").length;
+  el("portfolio").hidden=!projects.length;
   const rows = [];
   for (const p of projects) {
     if (!p.works.length) rows.push([p.name,"Роботи ще не заплановано","—","—","—","—"]);
@@ -110,15 +116,44 @@ function drawCircuit(edges) {
     svgNode(svg,"text",{x:400,y:y-20,"text-anchor":"middle"},e.name+" · "+e.equipment);
   });
 }
+let activePage="overview";
+let creatingProject=false;
 function showPanel(id) {
+  activePage=id;
+  const button=el("tabs").querySelector('[data-tab="'+id+'"]');
+  const hasProject=Boolean(el("projects").value);
+  const module=id!=="overview" && id!=="account";
+  el("pageTitle").textContent=id==="overview"?"Огляд робіт":button.textContent;
+  el("overview").hidden=id!=="overview";
+  el("account").hidden=id!=="account";
+  el("metrics").hidden=id!=="overview";
+  el("projectPicker").hidden=!hasProject;
+  el("newProject").hidden=!hasProject;
+  el("createBox").hidden=id==="account" || (hasProject && !creatingProject);
+  el("createTitle").textContent=hasProject?"Новий об’єкт":"Перший об’єкт";
+  const help={planning:"Створіть об’єкт, щоб призначати роботи й реєструвати зміни.",geo:"Створіть об’єкт для нанесення трас і точок GPS.",diagram:"Створіть об’єкт для побудови його однолінійної схеми.",drawings:"Створіть об’єкт, до якого належатимуть креслення і ревізії PDF.",supplies:"Створіть об’єкт для розрахунку матеріалів і заявок.",team:"Створіть об’єкт, щоб призначити виконроба і команду."};
+  el("createHint").textContent=help[id] || "Введіть назву й шифр будівельного або електромонтажного об’єкта.";
+  el("workspace").hidden=!hasProject || !module;
   document.querySelectorAll(".panel").forEach(n=>n.hidden=n.id!==id);
-  document.querySelectorAll("[data-tab]").forEach(n=>n.setAttribute("aria-current",String(n.dataset.tab===id)));
+  for(const n of el("tabs").querySelectorAll("button")) n.setAttribute("aria-current",String(n===button));
+  el("deleteProject").hidden=id!=="team" || !hasProject || el("deleteProject").dataset.owner!=="true";
 }
-el("tabs").onclick = e=>{if(e.target.dataset.tab) showPanel(e.target.dataset.tab);};
+el("office").addEventListener("click",event=>{
+  const target=event.target.closest("button[data-tab],button[data-open]");
+  if(!target) return;
+  creatingProject=false;
+  showPanel(target.dataset.tab || target.dataset.open);
+});
+el("newProject").onclick=()=>{
+  creatingProject=true;
+  if(activePage==="account") activePage="overview";
+  showPanel(activePage);
+  el("create").elements.name.focus();
+};
 async function loadField(docs) {
   const [records,members]=await Promise.all([api(base()+"/field"),api(base()+"/members")]);
   const role=members.find(m=>m.user_id===identity.id)?.role;
-  el("deleteProject").hidden = role!=="owner";
+  el("deleteProject").dataset.owner=String(role==="owner");
   const designer=["owner","admin","engineer","project_manager"].includes(role);
   canWriteField=designer || role==="foreman";
   el("teamActions").hidden=!["owner","admin"].includes(role);
@@ -229,4 +264,4 @@ el("importRoute").onchange=()=>run(async()=>{
   el("importRoute").value="";
   el("route").scrollIntoView();
 });
-showPanel("planning");
+showPanel("overview");
