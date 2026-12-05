@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CalculationType(StrEnum):
+    MATERIAL_REQUEST = "material_request"
     CONCRETE_POUR = "concrete_pour"
     WALL_REBAR = "wall_rebar"
     PROJECT_REBAR_SCHEDULE = "project_rebar_schedule"
