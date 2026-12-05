@@ -8,7 +8,11 @@ async function run(action) {
   busy = true;
   document.querySelector("main").inert = true;
   el("status").textContent = "Обробка…";
-  try { await action(); el("status").textContent = ""; }
+  try {
+    const result = await action();
+    el("status").textContent = "";
+    return result;
+  }
   catch (error) { el("status").textContent = error.message; }
   finally { busy = false; document.querySelector("main").inert = false; }
 }

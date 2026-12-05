@@ -84,13 +84,13 @@ async function openBriefEntry(entry) {
   showPanel(entry.order ? "supplies" : "planning");
   if (entry.order) {
     const article = document.getElementById("request-"+entry.order);
-    if (article) { article.tabIndex=-1; article.focus(); }
-    return;
+    if (article) article.tabIndex=-1;
+    return article;
   }
   const plannedWork = el("shift").elements.plan;
   if (!el("shift").hidden && Array.from(plannedWork.options).some(o=>o.value===entry.plan)) {
     plannedWork.value = entry.plan;
-    plannedWork.focus();
+    return plannedWork;
   } else {
     el("timeline").scrollIntoView({block:"start"});
   }
@@ -121,7 +121,10 @@ function renderDailyBrief(projects, day) {
       content.append(label,node("strong",entry.project.name+" · "+entry.title),node("p",entry.detail));
       if (entry.blocker) content.append(node("p","Перешкода: "+entry.blocker));
       const open=node("button",entry.order ? "До заявки" : "До роботи");
-      open.onclick=()=>run(()=>openBriefEntry(entry));
+      open.onclick=async()=>{
+        const target=await run(()=>openBriefEntry(entry));
+        target?.focus();
+      };
       row.append(content,open);
       list.append(row);
     }
