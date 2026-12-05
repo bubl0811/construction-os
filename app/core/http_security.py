@@ -62,6 +62,7 @@ class SecurityMiddleware:
             if scope["method"] == "POST" and path in {
                 f"{settings.api_prefix}/auth/token",
                 f"{settings.api_prefix}/auth/register",
+                f"{settings.api_prefix}/auth/recover",
             }:
                 await enforce_rate_limit("auth-ip", address, 120, 60)
             if multipart:

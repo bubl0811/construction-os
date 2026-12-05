@@ -58,6 +58,7 @@ class User(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    recovery_digest: Mapped[str | None] = mapped_column(String(64))
     auth_version: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
     )

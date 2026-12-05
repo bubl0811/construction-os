@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.modules.auth.company_users import router as company_users_router
+from app.modules.auth.recovery import router as recovery_router
 from app.modules.auth.router import router as auth_router
 from app.modules.calculations.router import router as calculations_router
 from app.modules.documents.preview import router as preview_router
@@ -30,3 +31,4 @@ api_router.include_router(company_users_router)
 api_router.include_router(reports_router)
 api_router.include_router(field_router)
 api_router.include_router(preview_router)
+api_router.include_router(recovery_router)

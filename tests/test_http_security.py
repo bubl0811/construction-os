@@ -699,3 +699,92 @@ async def test_mapped_routes_and_circuits(client):
         "route",
         "circuit",
     }
+
+
+async def test_read_pdf_specification_and_admin_cleanup(client):
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    http, users, projects, _, _ = client
+    base = f"/api/v1/projects/{projects[0].id}"
+    headers = authorization(users[0])
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=500, height=500)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Courier"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F1 12 Tf 25 400 Td (Description      Unit        Qty) Tj "
+        b"0 -20 Td (Cable A          m           25) Tj ET"
+    )
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    buf = BytesIO()
+    writer.write(buf)
+    doc = (
+        await http.post(
+            base + "/documents",
+            headers=headers,
+            files={"file": ("spec.pdf", buf.getvalue(), "application/pdf")},
+        )
+    ).json()["id"]
+    url = f"{base}/documents/{doc}/specification/1"
+    assert (await http.get(url, headers=authorization(users[1]))).status_code == 404
+    response = await http.get(url, headers=headers)
+    assert response.status_code == 200
+    assert response.json()[0]["quantity"] == "25"
+    payload = {
+        "title": "Кабель",
+        "calculation_type": "material_request",
+        "sources": [{"document_id": doc, "page": 1}],
+        "input_data": {"items": [{"name": "Cable A", "unit": "м", "quantity": 25, "reserve": 0}]},
+    }
+    order = (await http.post(base + "/calculations", json=payload, headers=headers)).json()["id"]
+    delete = f"{base}/calculations/{order}/material-request"
+    assert (await http.delete(delete, headers=authorization(users[2]))).status_code == 403
+    assert (await http.delete(delete, headers=headers)).status_code == 204
+    assert (await http.get(base + "/calculations", headers=headers)).json() == []
+
+
+def test_specification_rows_preserve_marks_and_skip_totals():
+    from app.modules.documents.specification import parse_specification
+
+    text = (
+        "Найменування  Марка  Од. вим.  Кількість\nКабель  АВВГ  м  25,2\n"
+        "Разом  х  м  25,2\nМуфта  М1  шт  0,5"
+    )
+    rows = parse_specification(text)
+    assert [(r["name"], r["quantity"]) for r in rows] == [("Кабель АВВГ", "25.2")]
+    assert parse_specification("Довжина  150 м") == []
+
+
+async def test_single_use_recovery_code(client):
+    http, users, _, _, _ = client
+    path = "/api/v1/auth"
+    headers = authorization(users[0])
+    password = "a-test-password-123"
+    # Another tenant's account cannot receive a recovery code from this administrator.
+    response = await http.post(
+        path + "/recovery-code",
+        headers=headers,
+        json={"email": users[1].email, "current_password": password},
+    )
+    assert response.status_code == 404
+    result = await http.post(
+        path + "/recovery-code", headers=headers, json={"current_password": password}
+    )
+    assert result.status_code == 200
+    data = {
+        "email": users[0].email,
+        "code": result.json()["code"],
+        "new_password": "replacement-password-2026",
+    }
+    assert (await http.post(path + "/recover", json=data)).status_code == 200
+    assert (await http.post(path + "/recover", json=data)).status_code == 400
+    assert (await http.get(path + "/me", headers=headers)).status_code == 401

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.modules.auth.dependencies import CurrentUser, SessionDep
 from app.modules.documents.service import document_storage_file, get_project_document
+from app.modules.documents.specification import extract
 from app.modules.domain.models import DocumentPage
 from app.modules.projects.access import require_project_permission
 
@@ -50,6 +51,14 @@ def raster(path: Path, page: int) -> bytes:
 async def preview(
     project_id: UUID, document_id: UUID, page: int, session: SessionDep, current_user: CurrentUser
 ) -> Response:
+    path = await page_path(project_id, document_id, page, session, current_user)
+    async with slots:
+        return Response(await asyncio.to_thread(raster, path, page), media_type="image/png")
+
+
+async def page_path(
+    project_id: UUID, document_id: UUID, page: int, session: SessionDep, current_user: CurrentUser
+) -> Path:
     await require_project_permission(session, current_user, project_id)
     record = await get_project_document(session, project_id, document_id)
     if not record or not await session.scalar(
@@ -58,6 +67,13 @@ async def preview(
         )
     ):
         raise HTTPException(404, "Аркуш не знайдено")
-    path = document_storage_file(get_settings().document_storage_path, record.storage_key)
+    return document_storage_file(get_settings().document_storage_path, record.storage_key)
+
+
+@router.get("/projects/{project_id}/documents/{document_id}/specification/{page}")
+async def specification(
+    project_id: UUID, document_id: UUID, page: int, session: SessionDep, current_user: CurrentUser
+) -> list[dict[str, str]]:
+    path = await page_path(project_id, document_id, page, session, current_user)
     async with slots:
-        return Response(await asyncio.to_thread(raster, path, page), media_type="image/png")
+        return await asyncio.to_thread(extract, path, page)
