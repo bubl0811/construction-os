@@ -112,7 +112,7 @@ async function refresh() {
   el("candidates").replaceChildren();
   el("deleteProject").hidden = true;
   await renderSummary();
-  if (!el("projects").value) return;
+  if (!el("projects").value) {showPanel(activePage);return;}
   const [docs, items] = await Promise.all([api(base()+"/documents"),api(base()+"/calculations")]);
   for (const doc of docs) {
     const option = new Option(doc.name,doc.id);
@@ -125,7 +125,7 @@ async function refresh() {
   const requests = items.filter(item => item.calculation_type === "material_request");
   el("history").replaceChildren(...requests.map(renderRequest));
   if (!requests.length) el("history").textContent = "Заявок поки немає.";
-  el("workspace").hidden = false;
+  showPanel(activePage);
 }
 async function projects(selected) {
   const items = await api("/projects");
@@ -138,6 +138,8 @@ async function enter(response) {
   identity = await api("/auth/me");
   el("recoveryTarget").hidden=!["admin","owner"].includes(identity.company_role);
   await projects();
+  el("person").textContent=identity.full_name;
+  el("dateStamp").textContent=new Intl.DateTimeFormat("uk-UA",{day:"numeric",month:"long",timeZone:"Europe/Kyiv"}).format(new Date());
   el("office").hidden = false;
   el("access").hidden = true;
   el("logout").hidden = false;
@@ -148,6 +150,7 @@ form("create",async data => {
   const p = await api("/projects",JSON.stringify(Object.fromEntries(data)));
   el("create").reset();
   clearDraft();
+  creatingProject=false;
   await projects(p.id);
 });
 form("upload",async data => {
