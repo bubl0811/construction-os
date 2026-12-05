@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.calculations.materials import calculate_materials
 from app.modules.calculations.schemas import (
     CalculationType,
     ConcretePourInput,
@@ -16,6 +17,7 @@ from app.modules.calculations.schemas import (
 from app.modules.domain.models import Calculation, Structure
 
 FORMULA_VERSIONS = {
+    CalculationType.MATERIAL_REQUEST: "material-request-v1",
     CalculationType.CONCRETE_POUR: "concrete-wall-v1",
     CalculationType.WALL_REBAR: "wall-rebar-v1",
     CalculationType.PROJECT_REBAR_SCHEDULE: "project-rebar-schedule-v1",
@@ -192,7 +194,9 @@ def calculate_wall_rebar(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str,
 def calculate(
     calculation_type: CalculationType, raw: dict[str, Any]
 ) -> tuple[str, dict[str, Any], dict[str, Any]]:
-    if calculation_type == CalculationType.CONCRETE_POUR:
+    if calculation_type == CalculationType.MATERIAL_REQUEST:
+        input_data, result = calculate_materials(raw)
+    elif calculation_type == CalculationType.CONCRETE_POUR:
         input_data, result = calculate_concrete_pour(raw)
     elif calculation_type == CalculationType.WALL_REBAR:
         input_data, result = calculate_wall_rebar(raw)

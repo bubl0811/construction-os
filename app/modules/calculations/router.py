@@ -31,6 +31,12 @@ async def create_calculation(
         session, current_user, project_id, ProjectPermission.MANAGE_CALCULATIONS
     )
     await validate_structure(session, project_id, payload.structure_id)
+    if payload.calculation_type.value == "material_request" and (
+        len(payload.sources) != 1
+        or not payload.sources[0].document_id
+        or not payload.sources[0].page
+    ):
+        raise HTTPException(422, "Виберіть PDF і сторінку специфікації")
     source_snapshots = []
     for source in payload.sources:
         snapshot = source.model_dump(mode="json")

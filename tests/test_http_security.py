@@ -596,3 +596,26 @@ async def test_password_change_verifies_current_password_and_revokes_sessions(cl
             headers={"Authorization": f"Bearer {new_login.json()['access_token']}"},
         )
     ).status_code == 200
+
+
+async def test_material_request_from_pdf_page(client):
+    http, users, projects, docs, _ = client
+    url = f"/api/v1/projects/{projects[0].id}/calculations"
+    payload = {
+        "title": "Монтажна дільниця",
+        "calculation_type": "material_request",
+        "sources": [{"document_id": str(docs[0].id), "page": 1}],
+        "input_data": {
+            "items": [
+                {"name": "Кабель", "unit": "м", "quantity": "124.5", "reserve": "3"},
+                {"name": "Муфта", "unit": "шт", "quantity": "3", "reserve": "5"},
+            ]
+        },
+    }
+    response = await http.post(url, json=payload, headers=authorization(users[0]))
+    assert response.status_code == 201, response.text
+    assert [item["order"] for item in response.json()["result"]["items"]] == ["128.235", "4"]
+    assert response.json()["sources"][0]["document_name"] == "drawing.pdf"
+    payload["sources"][0]["page"] = 2
+    response = await http.post(url, json=payload, headers=authorization(users[0]))
+    assert response.status_code == 422
