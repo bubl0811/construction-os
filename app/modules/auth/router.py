@@ -87,7 +87,7 @@ async def change_password(
     changed = await session.execute(
         update(User)
         .where(User.id == current_user.id, User.password_hash == old_hash)
-        .values(password_hash=new_hash, auth_version=version)
+        .values(password_hash=new_hash, auth_version=version, recovery_digest=None)
         .returning(User.id)
         .execution_options(synchronize_session=False)
     )

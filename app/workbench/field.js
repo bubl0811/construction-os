@@ -118,6 +118,7 @@ el("tabs").onclick = e=>{if(e.target.dataset.tab) showPanel(e.target.dataset.tab
 async function loadField(docs) {
   const [records,members]=await Promise.all([api(base()+"/field"),api(base()+"/members")]);
   const role=members.find(m=>m.user_id===identity.id)?.role;
+  el("deleteProject").hidden = role!=="owner";
   const designer=["owner","admin","engineer","project_manager"].includes(role);
   canWriteField=designer || role==="foreman";
   el("teamActions").hidden=!["owner","admin"].includes(role);

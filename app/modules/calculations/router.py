@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Response, status
 from sqlalchemy import select
 
 from app.modules.auth.dependencies import CurrentUser, SessionDep
@@ -216,3 +216,36 @@ async def update_calculation_status(
     await session.commit()
     await session.refresh(calculation)
     return calculation
+
+
+@router.delete("/{calculation_id}/material-request", status_code=204)
+async def delete_material_request(
+    project_id: UUID, calculation_id: UUID, session: SessionDep, current_user: CurrentUser
+) -> Response:
+    await require_project_permission(
+        session, current_user, project_id, ProjectPermission.MANAGE_MEMBERS
+    )
+    item = await session.scalar(
+        select(Calculation)
+        .where(
+            Calculation.project_id == project_id,
+            Calculation.id == calculation_id,
+            Calculation.calculation_type == "material_request",
+        )
+        .with_for_update()
+    )
+    if item is None:
+        raise HTTPException(404, "Заявку не знайдено")
+    session.add(
+        AuditEvent(
+            project_id=project_id,
+            actor_id=current_user.id,
+            entity_type="calculation",
+            entity_id=item.id,
+            action="deleted",
+            old_value={"title": item.title, "status": item.status},
+        )
+    )
+    await session.delete(item)
+    await session.commit()
+    return Response(status_code=204)

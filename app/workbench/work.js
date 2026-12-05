@@ -21,7 +21,7 @@ async function api(path, body, method) {
     const error = await response.json().catch(() => ({}));
     throw new Error(typeof error.detail === "string" ? error.detail : "Перевірте введені дані. Код " + response.status);
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 function form(id, action) {
   el(id).onsubmit = event => {
@@ -37,6 +37,7 @@ function addLine() {
     if (!el("lines").children.length) addLine();
   };
   el("lines").append(row);
+  return row;
 }
 function renderRequest(item) {
   const article = document.createElement("article");
@@ -85,12 +86,31 @@ function renderRequest(item) {
     });
     article.append(advance);
   }
+  const evidence=node("button","Переглянути аркуш-джерело");
+  evidence.onclick=()=>run(async()=>{
+    const image=await preview(source.document_id,source.page);
+    let canvas=article.querySelector("canvas");
+    if(!canvas){canvas=node("canvas");article.append(canvas);}
+    try {canvas.width=image.width;canvas.height=image.height;canvas.getContext("2d").drawImage(image,0,0);}finally{image.close();}
+  });
+  article.append(evidence);
+  if(!el("teamActions").hidden) {
+    const remove=node("button","Видалити заявку");
+    remove.onclick=()=>run(async()=>{
+      if(!confirm("Видалити заявку «"+item.title+"»?")) return;
+      await api(base()+"/calculations/"+item.id+"/material-request",undefined,"DELETE");
+      await refresh();
+    });
+    article.append(remove);
+  }
   return article;
 }
 async function refresh() {
   el("workspace").hidden = true;
   el("history").replaceChildren();
   el("documents").replaceChildren();
+  el("candidates").replaceChildren();
+  el("deleteProject").hidden = true;
   await renderSummary();
   if (!el("projects").value) return;
   const [docs, items] = await Promise.all([api(base()+"/documents"),api(base()+"/calculations")]);
@@ -101,6 +121,7 @@ async function refresh() {
   }
   el("documents").onchange();
   await loadField(docs);
+  renderDocuments(docs);
   const requests = items.filter(item => item.calculation_type === "material_request");
   el("history").replaceChildren(...requests.map(renderRequest));
   if (!requests.length) el("history").textContent = "Заявок поки немає.";
@@ -108,13 +129,14 @@ async function refresh() {
 }
 async function projects(selected) {
   const items = await api("/projects");
-  el("projects").replaceChildren(...items.map(p => new Option(p.code+" · "+p.name,p.id)));
+  el("projects").replaceChildren(...items.map(p => Object.assign(new Option(p.code+" · "+p.name,p.id),{title:p.code})));
   if (selected) el("projects").value = selected;
   await refresh();
 }
 async function enter(response) {
   token = response.access_token;
   identity = await api("/auth/me");
+  el("recoveryTarget").hidden=!["admin","owner"].includes(identity.company_role);
   await projects();
   el("office").hidden = false;
   el("access").hidden = true;
@@ -136,11 +158,16 @@ form("upload",async data => {
   el("upload").reset();
 });
 function clearDraft() {
+  el("candidates").replaceChildren();
   el("request").reset();
   el("lines").replaceChildren();
   addLine();
 }
 form("request",async data => {
+  const origin=el("documents").value+"/"+el("page").value;
+  if(Array.from(el("lines").children).some(r=>r.dataset.origin && r.dataset.origin!==origin)) {
+    throw new Error("Імпортовані рядки належать іншому аркушу. Виберіть аркуш-джерело або приберіть ці рядки.");
+  }
   const items = Array.from(el("lines").children,row => ({
     name:row.elements.material.value.trim(),unit:row.elements.unit.value,
     quantity:row.elements.quantity.value,reserve:row.elements.reserve.value,stock:row.elements.stock.value,inbound:row.elements.inbound.value,delivery:row.elements.delivery.value || null
@@ -152,8 +179,101 @@ form("request",async data => {
   clearDraft();
   await refresh();
 });
-el("documents").onchange = () => { el("page").max = el("documents").selectedOptions[0]?.dataset.pages || 1; };
+el("page").oninput = () => el("candidates").replaceChildren();
+el("documents").onchange = () => {el("candidates").replaceChildren(); el("page").max = el("documents").selectedOptions[0]?.dataset.pages || 1; };
 el("projects").onchange = () => run(async () => {for (const id of ["plan","shift","route","circuit","upload","join","employee"]) el(id).reset(); clearDraft(); await refresh();});
 el("add").onclick = addLine;
 el("logout").onclick = () => location.reload();
 addLine();
+
+form("passwordChange",async data=>{
+  const result=await api("/auth/change-password",JSON.stringify(Object.fromEntries(data)));
+  token=result.access_token;
+  el("passwordChange").reset();
+  el("accountNote").textContent="Пароль змінено.";
+});
+function renderDocuments(docs) {
+  const list=el("documentList");
+  list.replaceChildren();
+  for (const doc of docs) {
+    const row=node("article");
+    row.append(node("p",doc.name+" · "+doc.page_count+" стор."));
+    const download=node("button","Завантажити PDF");
+    download.onclick=()=>run(async()=>{
+      const response=await fetch("/api/v1"+base()+"/documents/"+doc.id+"/download",{headers:{Authorization:"Bearer "+token}});
+      if(!response.ok) throw new Error("Не вдалося завантажити PDF");
+      const address=URL.createObjectURL(await response.blob());
+      const link=node("a");link.href=address;link.download=doc.name;link.click();
+      setTimeout(()=>URL.revokeObjectURL(address),10000);
+    });
+    row.append(download);
+    if(canWriteField) {
+      const remove=node("button","Видалити PDF");
+      remove.onclick=()=>run(async()=>{
+        if(!confirm("Видалити документ «"+doc.name+"»?")) return;
+        await api(base()+"/documents/"+doc.id,JSON.stringify({confirm:true}),"DELETE");
+        await refresh();
+      });
+      row.append(remove);
+    }
+    list.append(row);
+  }
+}
+el("deleteProject").onclick=()=>run(async()=>{
+  const project=el("projects").selectedOptions[0];
+  const code=prompt("Буде видалено об’єкт «"+project.text+"», його PDF, журнал і заявки. Для підтвердження введіть шифр "+project.title);
+  if(code===null) return;
+  if(code!==project.title) throw new Error("Шифр не збігається");
+  await api(base(),JSON.stringify({confirmation_code:code}),"DELETE");
+  clearDraft();
+  await projects();
+});
+el("readSpec").onclick=()=>run(async()=>{
+  const doc=el("documents").value,page=el("page").value;
+  if(!doc || !el("page").reportValidity()) throw new Error("Виберіть документ та аркуш");
+  const url=base()+"/documents/"+doc;
+  const panel=el("candidates");
+  panel.replaceChildren();
+  const rows=await api(url+"/specification/"+page);
+  const message=rows.length?"Виберіть перевірені рядки таблиці.":"На аркуші немає розпізнаних табличних позицій. Перегляньте аркуш і внесіть матеріали вручну.";
+  panel.append(node("p",message));
+  const picture=await preview(doc,page);
+  const canvas=node("canvas");
+  try {canvas.width=picture.width;canvas.height=picture.height;canvas.getContext("2d").drawImage(picture,0,0);}finally{picture.close();}
+  const details=node("details");details.open=!rows.length;
+  details.append(node("summary","Аркуш "+page+" · "+el("documents").selectedOptions[0].text),canvas);
+  panel.append(details);
+  if(!rows.length) return;
+  const choices=rows.map(item=>{
+    const label=node("label"),check=node("input");check.type="checkbox";
+    label.append(check,document.createTextNode(item.source));panel.append(label);return check;
+  });
+  const apply=node("button","Додати вибрані позиції");apply.type="button";
+  apply.onclick=()=>{
+    const selected=rows.filter((_,i)=>choices[i].checked);
+    if(!selected.length) return;
+    for(const item of selected) {
+      const blank=Array.from(el("lines").children).find(r=>!r.elements.material.value && !r.elements.quantity.value);
+      const row=blank || addLine();
+      row.dataset.origin=doc+"/"+page;
+      row.elements.material.value=item.name;row.elements.quantity.value=item.quantity;row.elements.unit.value=item.unit;
+    }
+    panel.replaceChildren(node("p","Додано позицій: "+selected.length));
+  };
+  panel.append(apply);
+});
+
+form("recoveryCode",async data=>{
+  const payload=Object.fromEntries(data);
+  if(!payload.email) delete payload.email;
+  const result=await api("/auth/recovery-code",JSON.stringify(payload));
+  el("recoveryCode").reset();
+  el("accountNote").textContent="Збережіть одноразовий код: "+result.code;
+});
+form("recover",async data=>{
+  await api("/auth/recover",JSON.stringify(Object.fromEntries(data)));
+  el("login").elements.username.value=data.get("email");
+  el("recover").reset();
+  el("recover").closest("details").open=false;
+  el("login").elements.password.focus();
+});
