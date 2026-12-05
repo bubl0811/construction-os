@@ -1,0 +1,59 @@
+name: Retire pre-release projects once
+on:
+  push:
+    branches: [maintenance/retire-legacy-20261205]
+    paths: [.github/workflows/retire-legacy-20261205.yml]
+permissions: {}
+concurrency: construction-os-staging
+jobs:
+  retire:
+    if: github.event.created && github.run_attempt == 1 && github.repository == 'bubl0811/construction-os'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install deployment client
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+      - name: Retire the four verified legacy projects
+        env:
+          SSHPASS: ${{ secrets.CONSTRUCTION_OS_SERVER_PASSWORD }}
+        run: |
+          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 root@185.143.145.25 'cd /opt/construction-os && docker compose -f compose.staging.yaml exec -T api python -' <<'PY'
+          import asyncio
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from sqlalchemy import delete, func, select, text
+          from app.db.session import SessionFactory
+          from app.core.config import get_settings
+          from app.modules.domain.models import Project, Document, User
+
+          async def run():
+              cutoff = datetime(2026, 12, 5, 8, 44, 0, tzinfo=timezone.utc)
+              root = Path(get_settings().document_storage_path).resolve()
+              if root != Path("/var/lib/construction-os/documents"):
+                  raise RuntimeError("Unexpected storage root")
+              async with SessionFactory() as session, session.begin():
+                  await session.execute(text("SET LOCAL lock_timeout = '5s'"))
+                  await session.execute(text("LOCK TABLE projects, documents, users IN SHARE ROW EXCLUSIVE MODE"))
+                  ids = list(await session.scalars(select(Project.id).where(Project.created_at < cutoff)))
+                  docs = list(await session.scalars(select(Document).where(Document.project_id.in_(ids))))
+                  if (len(ids), len(docs)) != (4, 3):
+                      raise RuntimeError("Inventory differs from verified release snapshot")
+                  files = []
+                  for doc in docs:
+                      key = f"{doc.project_id}/{doc.id}.pdf"
+                      path = root / key
+                      if doc.storage_key != key or path.resolve() != path or not path.is_file():
+                          raise RuntimeError("Unexpected legacy PDF inventory")
+                      files.append(path)
+                  accounts = await session.scalar(select(func.count()).select_from(User))
+                  await session.execute(delete(Project).where(Project.id.in_(ids)))
+                  if await session.scalar(select(func.count()).select_from(User)) != accounts:
+                      raise RuntimeError("Account count changed")
+                  if await session.scalar(select(func.count()).select_from(Document).where(Document.project_id.in_(ids))):
+                      raise RuntimeError("Dependent documents remain")
+              for path in files:
+                  path.unlink()
+              print("Removed 4 legacy projects and 3 PDFs. Account count preserved.")
+          asyncio.run(run())
+          PY
