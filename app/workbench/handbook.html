@@ -1,10 +1,26 @@
-<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Посібник електрика · ЗВІДО ЕНЕРГО</title><link rel="stylesheet" href="/handbook.css"></head><body><main><a href="/">← Кабінет інженера</a><h1>Посібник електрика</h1><nav id="topics" aria-label="Розділи"><a href="#cables">Кабелі та проводи</a>
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Посібник електрика · ЗВІДО ЕНЕРГО</title><link rel="stylesheet" href="/handbook.css"></head><body><main><a href="/">← Кабінет інженера</a><h1>Посібник електрика</h1><nav id="topics" aria-label="Розділи"><a href="#laws">Закони та формули</a><a href="#cables">Кабелі та проводи</a>
 <a href="#current">Струм, потужність і переріз</a>
 <a href="#protection">Автоматичні вимикачі та ПЗВ</a>
 <a href="#mounting">Монтаж і підключення</a>
 <a href="#schemes">Схеми та позначення</a>
 <a href="#earthing">Заземлення та електробезпека</a>
-<a href="#grid">КЛ, ПЛ і підстанції</a></nav><section id="cables"><h2>Кабелі та проводи</h2><p>Що прочитати на оболонці</p><table><thead><tr><th scope="col">Позначення</th><th scope="col">Як читати</th></tr></thead><tbody><tr><th scope="row">ВВГ</th><td>Мідні жили, ПВХ-ізоляція та ПВХ-оболонка, без броні. Умови прокладання звіряють із паспортом конкретної марки.</td></tr>
+<a href="#grid">КЛ, ПЛ і підстанції</a></nav><section id="laws"><h2>Закони та формули</h2>
+<p>U — напруга (В), I — струм (А), R — опір (Ом), P — активна потужність (Вт). Приклади для змінного струму використовують діючі значення.</p>
+<table class="formula-table"><caption>Напруга, струм та опір</caption><thead><tr><th scope="col">Що визначаємо</th><th scope="col">Формула й приклад</th></tr></thead><tbody>
+<tr><th scope="row">Закон Ома для ділянки кола</th><td><strong class="formula">I = U / R　|　U = IR　|　R = U / I</strong>На резисторі 12 Ом напруга 24 В. Струм через нього дорівнює 24 / 12 = 2 А.</td></tr>
+<tr><th scope="row">Перший закон Кірхгофа · вузол</th><td><strong class="formula">ΣIвх = ΣIвих</strong>У вузол входить 12 А. З нього виходять 7 А та 5 А. Для змінного струму додають миттєві значення або комплексні струми однієї частоти.</td></tr>
+<tr><th scope="row">Другий закон Кірхгофа · контур</th><td><strong class="formula">ΣΔU = 0</strong>Оберіть напрям обходу. Для джерела 24 В і двох послідовних резисторів: +24 − 9 − 15 = 0 В.</td></tr>
+<tr><th scope="row">Послідовні резистори</th><td><strong class="formula">RΣ = R₁ + R₂ + …</strong>4 Ом і 8 Ом дають 12 Ом. Через обидва тече однаковий струм.</td></tr>
+<tr><th scope="row">Паралельні резистори</th><td><strong class="formula">1/RΣ = 1/R₁ + 1/R₂ + …</strong>Для двох гілок 6 Ом і 3 Ом: RΣ = (6 × 3) / (6 + 3) = 2 Ом. Напруга на гілках однакова.</td></tr>
+<tr><th scope="row">Опір провідника</th><td><strong class="formula">R = ρL / A</strong>Для однорідної жили: ρ — питомий опір при заданій температурі, Ом·мм²/м. L — довжина жили, м. A — переріз, мм². За ρ = 0,018, L = 50 м, A = 2,5 мм² опір однієї жили дорівнює 0,36 Ом.</td></tr></tbody></table>
+<table class="formula-table"><caption>Потужність, нагрівання та енергія</caption><thead><tr><th scope="col">Що визначаємо</th><th scope="col">Формула й приклад</th></tr></thead><tbody>
+<tr><th scope="row">Активне навантаження</th><td><strong class="formula">P = UI = I²R = U²/R</strong>Для резистора 12 Ом при струмі 2 А потужність становить 48 Вт.</td></tr>
+<tr><th scope="row">Закон Джоуля — Ленца</th><td><strong class="formula">Qтепл = I²Rt</strong>За сталих 2 А та 12 Ом протягом 60 с виділиться 2 880 Дж теплоти.</td></tr>
+<tr><th scope="row">Однофазне коло</th><td><strong class="formula">S = UI　|　P = UI cos φ</strong>За синусоїдальної напруги та струму: 230 В × 10 А = 2,30 кВА. За cos φ = 0,8 активна потужність — 1,84 кВт.</td></tr>
+<tr><th scope="row">Реактивна потужність</th><td><strong class="formula">Q = S sin φ</strong>Для синусоїдального індуктивного навантаження за S = 2,30 кВА і sin φ = 0,6 отримуємо 1,38 квар.</td></tr>
+<tr><th scope="row">Симетричне трифазне коло</th><td><strong class="formula">P = √3 Uл Iл cos φ</strong>Для синусоїдального режиму: 400 В між фазами, лінійний струм 10 А, cos φ = 0,8. Активна потужність трьох фаз ≈ 5,54 кВт.</td></tr>
+<tr><th scope="row">Спожита електроенергія</th><td><strong class="formula">E = Pt</strong>За сталої активної потужності 3 кВт протягом 4 год лічильник зафіксує 12 кВт·год.</td></tr></tbody></table><footer><a href="https://openstax.org/books/physics/pages/19-key-equations">OpenStax · опір і потужність</a> · <a href="https://openstax.org/books/college-physics/pages/21-3-kirchhoffs-rules">Правила Кірхгофа</a> · <a href="https://www.electrical-installation.org/enwiki/Definition_of_reactive_power">Electrical Installation Guide · потужність</a> · <a href="#topics">До змісту ↑</a></footer></section>
+<section id="cables"><h2>Кабелі та проводи</h2><p>Що прочитати на оболонці</p><table><thead><tr><th scope="col">Позначення</th><th scope="col">Як читати</th></tr></thead><tbody><tr><th scope="row">ВВГ</th><td>Мідні жили, ПВХ-ізоляція та ПВХ-оболонка, без броні. Умови прокладання звіряють із паспортом конкретної марки.</td></tr>
 <tr><th scope="row">АВВГ</th><td>Алюмінієвий варіант. Перевірте сумісність затискача з матеріалом жили.</td></tr>
 <tr><th scope="row">5 × 6 мм²</th><td>П’ять жил номінальним перерізом 6 мм² кожна. Функцію кожної жили визначають за схемою та ідентифікацією кінців.</td></tr>
 <tr><th scope="row">Cu / Al</th><td>Мідь / алюміній. За однакового перерізу допустимі струми відрізняються.</td></tr>
