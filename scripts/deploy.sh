@@ -118,6 +118,12 @@ docker compose -f "${COMPOSE_FILE}" run --rm --no-deps --user 0:0 --cap-add CHOW
 docker compose -f "${COMPOSE_FILE}" up -d db redis
 docker compose -f "${COMPOSE_FILE}" run --rm api alembic upgrade head
 docker compose -f "${COMPOSE_FILE}" up -d --remove-orphans
+# Tar may replace a bind-mounted Caddyfile with a new inode.
+if ! docker compose -f "${COMPOSE_FILE}" exec -T caddy cat /etc/caddy/Caddyfile | cmp -s Caddyfile -; then
+  docker compose -f "${COMPOSE_FILE}" up -d --no-deps --force-recreate caddy
+fi
+docker compose -f "${COMPOSE_FILE}" exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
 
 api_is_healthy=false
 for _ in $(seq 1 18); do
