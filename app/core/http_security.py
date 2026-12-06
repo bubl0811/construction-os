@@ -40,7 +40,7 @@ class SecurityMiddleware:
                     "default-src 'none'; script-src 'self'; style-src 'self'; manifest-src 'self'; "
                     "img-src 'self' data: blob:; connect-src 'self'; "
                     "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
-                    if scope["path"] in {"/", "/index.html"}
+                    if scope["path"] in {"/", "/index.html", "/handbook.html"}
                     else "default-src 'none'; frame-ancestors 'none'; sandbox"
                 )
                 response_headers["Strict-Transport-Security"] = "max-age=31536000"
