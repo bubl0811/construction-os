@@ -37,7 +37,7 @@ class SecurityMiddleware:
                 response_headers["Referrer-Policy"] = "no-referrer"
                 response_headers["X-Frame-Options"] = "DENY"
                 response_headers["Content-Security-Policy"] = (
-                    "default-src 'none'; script-src 'self'; style-src 'self'; "
+                    "default-src 'none'; script-src 'self'; style-src 'self'; manifest-src 'self'; "
                     "img-src 'self' data: blob:; connect-src 'self'; "
                     "form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
                     if scope["path"] in {"/", "/index.html"}
