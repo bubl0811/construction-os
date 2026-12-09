@@ -24,6 +24,7 @@ class Vehicle(FleetData):
     kind: Literal["vehicle"]
     model: Name
     plate: str = Field(max_length=20)
+    remarks: str = Field(default="", max_length=2000)
     mileage: Km | None
     reading_day: date | None
     condition: Literal["Стан не уточнено", "У роботі", "Потребує огляду", "У ремонті"]
@@ -116,6 +117,8 @@ async def save_fleet(
     else:
         if row.kind != data.kind:
             raise HTTPException(409, "Конфлікт типу запису")
+        if isinstance(data, Vehicle) and "remarks" not in data.model_fields_set:
+            payload["remarks"] = row.payload.get("remarks", "")
         if row.payload == payload:
             return {"revision": revision}
         if row.payload.get("revision") != body.revision:

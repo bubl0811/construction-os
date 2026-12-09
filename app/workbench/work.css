@@ -62,3 +62,8 @@ input,textarea,select{border-color:#b9c9c8;border-radius:6px;background:white;co
 #fleetEditor:not(:empty){margin-top:16px;border-top:1px solid var(--edge)}
 #fleetEditor form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
 #fleetEditor label{min-width:0}#fleetAlerts button{margin:4px}
+#fleetEditor .fleet-remarks,#fleetEditor .fleet-advice{grid-column:1/-1}
+#fleetEditor textarea{box-sizing:border-box;width:100%;font:inherit;padding:8px;resize:vertical}
+#fleetEditor .fleet-advice:empty{display:none}
+#fleet .fleet-original{white-space:pre-wrap;overflow-wrap:anywhere}
+#fleet .fleet-advice,#fleetList article{overflow-wrap:anywhere}
