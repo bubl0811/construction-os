@@ -116,6 +116,8 @@ async function refresh() {
   el("documents").replaceChildren();
   el("candidates").replaceChildren();
   el("deleteProject").hidden = true;
+  el("fleetAlerts").hidden = true;
+  el("fleetEditor").replaceChildren();
   await renderSummary();
   if (!el("projects").value) {showPanel(activePage);return;}
   const [docs, items] = await Promise.all([api(base()+"/documents"),api(base()+"/calculations")]);

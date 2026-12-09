@@ -250,6 +250,7 @@ async function loadField(docs) {
   el("deleteProject").dataset.owner=String(role==="owner");
   const designer=["owner","admin","engineer","project_manager"].includes(role);
   canWriteField=designer || role==="foreman";
+  renderFleet(records,designer);
   el("teamActions").hidden=!["owner","admin"].includes(role);
   el("newemployee").hidden=!["owner","admin"].includes(identity.company_role);
   el("members").replaceChildren(table(["Працівник","Роль"],members.map(m=>[m.full_name,roles[m.role]])));

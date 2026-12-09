@@ -9,6 +9,7 @@ from app.modules.documents.revisions import router as revision_router
 from app.modules.documents.router import router as documents_router
 from app.modules.health.router import router as health_router
 from app.modules.projects.field import router as field_router
+from app.modules.projects.fleet import router as fleet_router
 from app.modules.projects.members_router import router as project_members_router
 from app.modules.projects.reports import router as reports_router
 from app.modules.projects.router import router as projects_router
@@ -32,3 +33,4 @@ api_router.include_router(reports_router)
 api_router.include_router(field_router)
 api_router.include_router(preview_router)
 api_router.include_router(recovery_router)
+api_router.include_router(fleet_router)
