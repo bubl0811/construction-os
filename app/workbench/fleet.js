@@ -40,6 +40,9 @@ function editFleet(kind, car, record) {
   const title = {vehicle:"Картка авто", fleet_fault:"Несправність", fleet_visit:"Запис на СТО"}[kind];
   host.replaceChildren(node("h3", title + (car ? " · " + car.model : "")), editor);
   const fields = fleetFields[kind];
+  const oil = node("details");
+  oil.append(node("summary", "Заміна оливи"));
+  const oilKeys = ["oil_day", "oil_km", "next_oil"];
   for (const [key, caption, type, required] of fields) {
     const label = node("label", caption);
     const control = node(Array.isArray(type) ? "select" : type === "textarea" ? "textarea" : "input");
@@ -60,7 +63,26 @@ function editFleet(kind, car, record) {
     if (record?.[key] != null) control.value = record[key];
     else if (["booked","day"].includes(key)) control.value = today();
     label.append(control);
-    editor.append(label);
+    if (oilKeys.includes(key)) {
+      if (!oil.parentNode) editor.append(oil);
+      oil.append(label);
+      if (record?.[key] != null) oil.open = true;
+    } else editor.append(label);
+  }
+  if (kind === "vehicle") {
+    const {oil_km, next_oil, mileage, reading_day} = editor.elements;
+    next_oil.placeholder = "Показання одометра, км";
+    const validateOil = () => {
+      next_oil.setCustomValidity(next_oil.value && oil_km.value &&
+        next_oil.valueAsNumber <= oil_km.valueAsNumber
+        ? "Вкажіть показання одометра більше за " + oil_km.value + " км." : "");
+    };
+    oil_km.oninput = next_oil.oninput = validateOil;
+    mileage.oninput = () => {
+      if (!mileage.value) reading_day.value = "";
+      else if (!reading_day.value) reading_day.value = today();
+    };
+    validateOil();
   }
   const symptom = editor.elements.namedItem(kind === "vehicle" ? "remarks" : "description");
   if (symptom) {
@@ -85,16 +107,18 @@ function editFleet(kind, car, record) {
         data[key] = type === "number" ? (value === "" ? null : Number(value)) :
           (type === "date" && !value ? null : value);
       }
-      if (kind === "vehicle" && (data.mileage == null) !== (data.reading_day == null))
-        throw new Error("Заповніть пробіг і дату показання разом.");
+      if (kind === "vehicle") data.reading_day = data.mileage == null ? null : data.reading_day || today();
       if (kind === "vehicle" && data.next_oil != null && data.oil_km != null && data.next_oil <= data.oil_km)
         throw new Error("Пробіг наступної заміни має перевищувати пробіг останньої.");
       if (kind === "fleet_visit" && data.appointment.slice(0,10) < data.booked)
         throw new Error("Візит на СТО раніше дати оформлення запису.");
       await api(endpoint, JSON.stringify({revision:record?.revision ?? 0,data}));
-      await refresh();
+      const records = await api(base()+"/field");
+      renderFleet(records, true);
+      host.replaceChildren(node("p","Збережено"));
     });
   };
+  host.scrollIntoView({block:"start"});
   editor.elements[0].focus();
 }
 
@@ -106,6 +130,21 @@ function renderFleet(records, editable) {
   alerts.hidden = true;
   el("fleetAdd").hidden = !editable;
   el("fleetAdd").onclick = () => editFleet("vehicle");
+  for (const extension of ["xlsx","pdf"]) {
+    el("fleet-"+extension).onclick = () => run(async () => {
+      const response = await fetch("/api/v1"+base()+"/fleet/export/"+extension,
+        {headers:{Authorization:"Bearer "+token}});
+      if (!response.ok) throw new Error("Помилка завантаження файлу. Код " + response.status);
+      const url = URL.createObjectURL(await response.blob());
+      const link = node("a");
+      link.href = url;
+      link.download = "Автопарк-"+today()+"."+extension;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    });
+  }
   if (!cars.length) list.append(node("p","На цьому об’єкті ще немає автомобілів."));
   for (const car of cars) {
     const name = [car.model,car.plate].filter(Boolean).join(" · ");
