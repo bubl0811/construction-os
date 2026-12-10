@@ -214,6 +214,9 @@ let activePage="overview";
 let creatingProject=false;
 function showPanel(id) {
   activePage=id;
+  if (id === "supplies" && el("projects").value && !el("projectList").hasChildNodes()) {
+    scanProject().catch(error => { el("projectList").textContent = error.message; });
+  }
   const button=el("tabs").querySelector('[data-tab="'+id+'"]');
   const hasProject=Boolean(el("projects").value);
   const module=id!=="overview" && id!=="account";

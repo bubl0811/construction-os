@@ -112,24 +112,21 @@ function renderRequest(item) {
   }
   return article;
 }
+let projectDocuments = [];
+let scanVersion = 0;
 async function refresh() {
+  scanVersion++;
+  projectDocuments = [];
   el("workspace").hidden = true;
   el("history").replaceChildren();
-  el("documents").replaceChildren();
   el("projectList").replaceChildren();
-  el("candidates").replaceChildren();
   el("deleteProject").hidden = true;
   el("fleetAlerts").hidden = true;
   el("fleetEditor").replaceChildren();
   await renderSummary();
   if (!el("projects").value) {showPanel(activePage);return;}
   const [docs, items] = await Promise.all([api(base()+"/documents"),api(base()+"/calculations")]);
-  for (const doc of docs) {
-    const option = new Option(doc.name,doc.id);
-    option.dataset.pages = doc.page_count;
-    el("documents").add(option);
-  }
-  el("documents").onchange();
+  projectDocuments = docs;
   await loadField(docs);
   renderDocuments(docs);
   const requests = items.filter(item => item.calculation_type === "material_request");
@@ -164,23 +161,19 @@ form("create",async data => {
   await projects(p.id);
 });
 form("upload",async data => {
-  const doc = await api(base()+"/documents",data);
+  await api(base()+"/documents",data);
   await refresh();
-  el("documents").value = doc.id;
-  el("documents").onchange();
   el("upload").reset();
 });
 function clearDraft() {
-  el("candidates").replaceChildren();
   el("request").reset();
   el("lines").replaceChildren();
   addLine();
 }
 form("request",async data => {
-  const origin=el("documents").value+"/"+el("page").value;
   const origins = new Set();
   for (const row of el("lines").children) {
-    for (const ref of JSON.parse(row.dataset.origins || "null") || [row.dataset.origin || origin]) origins.add(ref);
+    for (const ref of JSON.parse(row.dataset.origins || "[]")) origins.add(ref);
   }
   const items = Array.from(el("lines").children,row => ({
     name:row.elements.material.value.trim(),unit:row.elements.unit.value,
@@ -196,8 +189,6 @@ form("request",async data => {
   clearDraft();
   await refresh();
 });
-el("page").oninput = () => el("candidates").replaceChildren();
-el("documents").onchange = () => {el("candidates").replaceChildren(); el("page").max = el("documents").selectedOptions[0]?.dataset.pages || 1; };
 async function changeProject() {
   for (const id of ["plan","shift","route","circuit","upload","join","employee"]) el(id).reset();
   clearDraft();
@@ -250,41 +241,6 @@ el("deleteProject").onclick=()=>run(async()=>{
   clearDraft();
   await projects();
 });
-el("readSpec").onclick=()=>run(async()=>{
-  const doc=el("documents").value,page=el("page").value;
-  if(!doc || !el("page").reportValidity()) throw new Error("Виберіть документ та аркуш");
-  const url=base()+"/documents/"+doc;
-  const panel=el("candidates");
-  panel.replaceChildren();
-  const rows=await api(url+"/specification/"+page);
-  const message=rows.length?"Виберіть перевірені рядки таблиці.":"На аркуші немає розпізнаних табличних позицій. Перегляньте аркуш і внесіть матеріали вручну.";
-  panel.append(node("p",message));
-  const picture=await preview(doc,page);
-  const canvas=node("canvas");
-  try {canvas.width=picture.width;canvas.height=picture.height;canvas.getContext("2d").drawImage(picture,0,0);}finally{picture.close();}
-  const details=node("details");details.open=!rows.length;
-  details.append(node("summary","Аркуш "+page+" · "+el("documents").selectedOptions[0].text),canvas);
-  panel.append(details);
-  if(!rows.length) return;
-  const choices=rows.map(item=>{
-    const label=node("label"),check=node("input");check.type="checkbox";
-    label.append(check,document.createTextNode(item.source));panel.append(label);return check;
-  });
-  const apply=node("button","Додати вибрані позиції");apply.type="button";
-  apply.onclick=()=>{
-    const selected=rows.filter((_,i)=>choices[i].checked);
-    if(!selected.length) return;
-    for(const item of selected) {
-      const blank=Array.from(el("lines").children).find(r=>!r.elements.material.value && !r.elements.quantity.value);
-      const row=blank || addLine();
-      row.dataset.origin=doc+"/"+page;
-      row.elements.material.value=item.name;row.elements.quantity.value=item.quantity;row.elements.unit.value=item.unit;
-    }
-    panel.replaceChildren(node("p","Додано позицій: "+selected.length));
-  };
-  panel.append(apply);
-});
-
 form("recoveryCode",async data=>{
   const payload=Object.fromEntries(data);
   if(!payload.email) delete payload.email;
@@ -300,9 +256,11 @@ form("recover",async data=>{
   el("login").elements.password.focus();
 });
 
-el("scanProject").onclick = () => run(async () => {
+async function scanProject() {
+  const version = scanVersion;
+  const projectPath = base();
   const panel = el("projectList");
-  const docs = Array.from(el("documents").options);
+  const docs = projectDocuments;
   panel.replaceChildren();
   if (!docs.length) {
     panel.textContent = "Додайте проєктні PDF у розділі документації.";
@@ -313,36 +271,43 @@ el("scanProject").onclick = () => run(async () => {
   let skipped = 0;
   let pages = 0;
   for (const doc of docs) {
-    for (let page = 1; page <= Number(doc.dataset.pages); page++) {
+    for (let page = 1; page <= doc.page_count; page++) {
       pages++;
-      const label = doc.text + " · стор. " + page;
-      el("status").textContent = "Аналіз документа: " + label;
+      const label = doc.name + " · стор. " + page;
+      panel.textContent = "Аналіз документа: " + label;
       let rows;
       try {
-        rows = await api(base() + "/documents/" + doc.value + "/specification/" + page);
+        rows = await api(projectPath + "/documents/" + doc.id + "/specification/" + page);
       } catch (error) {
+        if (scanVersion !== version) return;
         review.append(node("p", label + " — " + error.message));
         skipped++;
         continue;
       }
+      if (scanVersion !== version) return;
       if (!rows.length) {
         review.append(node("p", label + " — табличні позиції не розпізнано"));
+        skipped++;
+      }
+      if (rows.some(item => item.ocr)) {
+        review.append(node("p", label + " — скан: перевірити повноту й кількості за оригіналом"));
         skipped++;
       }
       for (const item of rows) {
         const key = JSON.stringify([item.name, item.unit]);
         if (!groups.has(key)) groups.set(key, {name:item.name, unit:item.unit, entries:[]});
-        groups.get(key).entries.push({label, ref:doc.value + "/" + page, quantity:Number(item.quantity)});
+        groups.get(key).entries.push({label:label + (item.ocr ? " · OCR, звірити зі сканом" : ""), ref:doc.id + "/" + page, quantity:Number(item.quantity)});
       }
     }
   }
+  panel.replaceChildren();
   panel.append(node("p", "Документів: " + docs.length + ". Аркушів опрацьовано: " + pages + ". Найменувань: " + groups.size + "."));
   if (skipped) {
     review.prepend(node("summary", "Аркуші для ручної перевірки (" + skipped + ")"));
     panel.append(review);
   }
   if (!groups.size) return;
-  panel.append(node("p", "Звірте джерела. Зніміть позначки з повторних відомостей і застарілих ревізій."));
+  panel.append(node("p", "OCR може пропустити позицію або помилитися в марці чи кількості. Звірте зі сканом. Звірте джерела. Зніміть позначки з повторних відомостей і застарілих ревізій."));
   for (const group of groups.values()) {
     const details = node("details");
     const summary = node("summary");
@@ -385,4 +350,4 @@ el("scanProject").onclick = () => run(async () => {
     lines.scrollIntoView();
   };
   panel.append(apply);
-});
+}
