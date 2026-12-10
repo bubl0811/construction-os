@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 from decimal import Decimal
@@ -97,4 +98,44 @@ def extract(path: Path, page: int) -> list[dict[str, str]]:
             )
         except (OSError, subprocess.SubprocessError) as error:
             raise HTTPException(422, "Не вдалося прочитати текст аркуша") from error
-        return parse_specification(output.read_text(encoding="utf-8"))
+        text = output.read_text(encoding="utf-8")
+        parsed = parse_specification(text)
+        if parsed or len(text.strip()) > 100:
+            return parsed
+        prefix = Path(directory) / "scan"
+        limits = ["prlimit", "--as=805306368", "--cpu=40", "--"]
+        try:
+            subprocess.run(
+                [
+                    *limits,
+                    "pdftoppm",
+                    "-gray",
+                    "-scale-to",
+                    "2200",
+                    "-singlefile",
+                    "-f",
+                    str(page),
+                    "-l",
+                    str(page),
+                    str(path),
+                    str(prefix),
+                ],
+                check=True,
+                timeout=20,
+                stderr=subprocess.DEVNULL,
+            )
+            scan = subprocess.run(
+                [
+                    *limits,
+                    "/usr/bin/python3",
+                    str(Path(__file__).resolve().parents[3] / "scripts/read_scan_table.py"),
+                    str(prefix.with_suffix(".pgm")),
+                ],
+                check=True,
+                timeout=35,
+                capture_output=True,
+            )
+            rows: list[dict[str, str]] = json.loads(scan.stdout)
+            return rows
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            raise HTTPException(422, "Не вдалося розпізнати скан аркуша") from error
