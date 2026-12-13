@@ -788,3 +788,37 @@ async def test_single_use_recovery_code(client):
     assert (await http.post(path + "/recover", json=data)).status_code == 200
     assert (await http.post(path + "/recover", json=data)).status_code == 400
     assert (await http.get(path + "/me", headers=headers)).status_code == 401
+
+
+async def test_fleet_save_read_update_and_export(client):
+    http, users, projects, _, _ = client
+    headers = authorization(users[0])
+    base = f"/api/v1/projects/{projects[0].id}"
+    endpoint = f"{base}/fleet/{uuid4()}"
+    car = dict(
+        kind="vehicle",
+        model="Фургон",
+        plate="",
+        mileage=None,
+        reading_day=None,
+        condition="У роботі",
+        oil_km=None,
+        next_oil=None,
+        oil_day=None,
+    )
+    result = await http.post(endpoint, headers=headers, json={"revision": 0, "data": car})
+    assert result.json() == {"revision": 1}
+    car.update(oil_km=120000, next_oil=120000)
+    assert (
+        await http.post(endpoint, headers=headers, json={"revision": 1, "data": car})
+    ).status_code == 422
+    car.update(next_oil=130000, mileage=121000, reading_day="2026-12-10")
+    result = await http.post(endpoint, headers=headers, json={"revision": 1, "data": car})
+    assert result.json() == {"revision": 2}
+    records = (await http.get(base + "/field", headers=headers)).json()
+    assert records[0]["next_oil"] == 130000
+    for ext, signature in [("xlsx", b"PK"), ("pdf", b"%PDF-")]:
+        response = await http.get(base + "/fleet/export/" + ext, headers=headers)
+        assert response.status_code == 200
+        assert response.content.startswith(signature)
+        assert "attachment" in response.headers["content-disposition"]

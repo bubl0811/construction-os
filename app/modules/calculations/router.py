@@ -15,6 +15,7 @@ from app.modules.calculations.service import (
     validate_structure,
 )
 from app.modules.domain.models import AuditEvent, Calculation, Document, DocumentPage, SheetRevision
+from app.modules.projects import erp
 from app.modules.projects.access import ProjectPermission, require_project_permission
 
 router = APIRouter(prefix="/projects/{project_id}/calculations", tags=["calculations"])
@@ -31,12 +32,21 @@ async def create_calculation(
         session, current_user, project_id, ProjectPermission.MANAGE_CALCULATIONS
     )
     await validate_structure(session, project_id, payload.structure_id)
-    if payload.calculation_type.value == "material_request" and (
+    source_snapshots = []
+    version = payload.input_data.get("erp_version")
+    if payload.calculation_type.value == "material_request" and version:
+        await erp.access(session, current_user, project_id)
+        report = erp.balances(await erp.records(session, project_id))
+        if version != report["version"] or payload.sources:
+            raise HTTPException(409, "Змінилися дані складу. Сформуйте заявку повторно")
+        source_snapshots.append(
+            {"source_type": "ERP", "version": version, "document_name": "Потреба за кошторисом"}
+        )
+    elif payload.calculation_type.value == "material_request" and (
         not payload.sources
         or any(not source.document_id or not source.page for source in payload.sources)
     ):
         raise HTTPException(422, "Виберіть PDF і сторінку специфікації")
-    source_snapshots = []
     for source in payload.sources:
         snapshot = source.model_dump(mode="json")
         if source.document_id is None:
@@ -91,6 +101,16 @@ async def create_calculation(
         source_snapshots.append(snapshot)
     formula_version, input_data, result = calculate(payload.calculation_type, payload.input_data)
     input_data["value_sources"] = {key: {"type": "USER_INPUT"} for key in input_data}
+    if source_snapshots and source_snapshots[0].get("source_type") == "ERP":
+        needs = {
+            (erp.key(r["name"]), erp.key(r["unit"]).rstrip("."))
+            for r in report["stock"]
+            if r["need"] > 0
+        }
+        for item in input_data["items"]:
+            if (erp.key(item["name"]), item["unit"]) not in needs:
+                raise HTTPException(422, "Матеріал відсутній у потребі за кошторисом")
+        input_data["value_sources"]["items"] = {"type": "ERP", "references": source_snapshots}
     document_sources = [
         source for source in source_snapshots if source.get("source_type") == "DOCUMENT"
     ]
@@ -175,6 +195,13 @@ async def update_calculation_status(
     if calculation.result.get("requires_review"):
         raise HTTPException(status_code=409, detail="Specification totals require reconciliation")
     for source in calculation.sources:
+        if source.get("source_type") == "ERP":
+            report = erp.balances(await erp.records(session, project_id))
+            if source.get("version") != report["version"]:
+                raise HTTPException(
+                    409, "Кошторис або надходження змінилися. Сформуйте нову заявку"
+                )
+            continue
         if source.get("document_id") is None:
             continue
         document = await session.scalar(

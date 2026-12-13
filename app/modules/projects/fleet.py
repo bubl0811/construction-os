@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from app.modules.auth.dependencies import CurrentUser, SessionDep
 from app.modules.domain.models import FieldRecord
 from app.modules.projects.access import ProjectPermission, require_project_permission
+from app.modules.projects.field import list_records
+from app.modules.projects.fleet_export import fleet_report
 
 router = APIRouter(tags=["fleet"])
 Km = Annotated[int, Field(ge=0, le=9999999)]
@@ -132,3 +134,23 @@ async def save_fleet(
         await session.rollback()
         raise HTTPException(409, "Конфлікт запису. Оновіть сторінку") from None
     return {"revision": revision}
+
+
+@router.get("/projects/{project_id}/fleet/export/{extension}")
+async def export_fleet(
+    project_id: UUID,
+    extension: Literal["xlsx", "pdf"],
+    session: SessionDep,
+    current_user: CurrentUser,
+) -> Response:
+    records = await list_records(project_id, session, current_user)
+    media = (
+        "application/pdf"
+        if extension == "pdf"
+        else ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    )
+    return Response(
+        fleet_report(records, extension),
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="fleet.{extension}"'},
+    )

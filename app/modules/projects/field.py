@@ -138,7 +138,7 @@ async def list_records(
     rows = await session.execute(
         select(FieldRecord, User.full_name)
         .join(User, User.id == FieldRecord.author_id)
-        .where(FieldRecord.project_id == project_id)
+        .where(FieldRecord.project_id == project_id, FieldRecord.kind != "erp")
         .order_by(FieldRecord.created_at, FieldRecord.id)
     )
     return [{"id": record.id, "author": author, **record.payload} for record, author in rows]

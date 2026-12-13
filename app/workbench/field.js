@@ -213,7 +213,9 @@ function drawCircuit(edges) {
 let activePage="overview";
 let creatingProject=false;
 function showPanel(id) {
+  if (id==="erp" && el("erpTab").hidden) id="overview";
   activePage=id;
+  if (id==="erp") loadErp();
   if (id === "supplies" && el("projects").value && !el("projectList").hasChildNodes()) {
     scanProject().catch(error => { el("projectList").textContent = error.message; });
   }
@@ -252,6 +254,7 @@ async function loadField(docs) {
   const role=members.find(m=>m.user_id===identity.id)?.role;
   el("deleteProject").dataset.owner=String(role==="owner");
   const designer=["owner","admin","engineer","project_manager"].includes(role);
+  el("erpTab").hidden=!(designer || ["accountant","procurement"].includes(role));
   canWriteField=designer || role==="foreman";
   renderFleet(records,designer);
   el("teamActions").hidden=!["owner","admin"].includes(role);
