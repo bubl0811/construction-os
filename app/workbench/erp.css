@@ -1,0 +1,115 @@
+#erp {
+  min-width: 0;
+}
+#erp section {
+  overflow: auto;
+}
+#erp .erpBar,
+#erpMap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#erp h2 {
+  margin: 0 auto 0 0;
+}
+#erpStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+#erpStats article {
+  padding: 12px;
+  background: #eff6f5;
+  border: 0;
+  border-radius: 10px;
+  margin: 0;
+}
+#erpStats strong {
+  display: block;
+  font-size: 20px;
+  color: #145e56;
+}
+#erpStats .over strong,
+#erpMsg,
+#erp .warning {
+  color: #a42c14;
+}
+#erpDoc {
+  border-top: 1px solid #dbe5e5;
+  padding-top: 18px;
+}
+#erpDoc h2,
+#erpLines,
+#erpImport,
+#erpMap p,
+#erpTotal {
+  width: 100%;
+}
+#erp textarea {
+  width: 100%;
+  margin-top: 12px;
+}
+#erp fieldset {
+  padding: 10px;
+  margin: 6px 0;
+  min-width: 0;
+  border: 1px solid #dbe5e5;
+  border-radius: 8px;
+  gap: 8px;
+}
+#erp fieldset label,
+#erpMap label {
+  flex: 1 1 90px;
+  min-width: 0;
+}
+#erp fieldset label:nth-child(2) {
+  flex: 3 1 200px;
+}
+#erp input,
+#erp select {
+  min-width: 0;
+  width: 100%;
+}
+#erp input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+}
+#erp details {
+  margin: 12px 0;
+}
+#erp summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#erpStock,
+#erpVendors,
+#erpHistory,
+#erpMap div {
+  overflow: auto;
+  margin-top: 12px;
+  max-width: 100%;
+}
+#erp .warning {
+  width: 100%;
+}
+#erp button[type="button"]:not(#erpMore) {
+  background: #e4eeed;
+  color: #153f45;
+}
+@media (max-width: 600px) {
+  #erp section {
+    padding: 12px;
+  }
+  #erpDoc > label {
+    width: 100%;
+  }
+  #erpStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  #erpStats strong {
+    font-size: 16px;
+  }
+}

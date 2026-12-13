@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 class Material(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    unit: Literal["м", "шт", "кг", "компл", "м²", "м³"]
+    unit: Literal["м", "шт", "кг", "компл", "м²", "м³", "т", "л", "км", "уп", "пара", "рул"]
     quantity: Decimal = Field(gt=0, le=10**9, decimal_places=3)
     stock: Decimal = Field(default=Decimal(0), ge=0, le=10**9, decimal_places=3)
     inbound: Decimal = Field(default=Decimal(0), ge=0, le=10**9, decimal_places=3)

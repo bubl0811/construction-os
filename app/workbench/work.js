@@ -49,7 +49,7 @@ function renderRequest(item) {
   const heading = document.createElement("strong");
   heading.textContent = item.title;
   article.append(heading);
-  const references = item.sources.map(s => s.document_name + " · стор. " + s.page);
+  const references = item.sources.map(s => s.source_type==="ERP" ? s.document_name : s.document_name + " · стор. " + s.page);
   const project = el("projects").selectedOptions[0].text;
   const info = [project, ...references, item.created_at.slice(0,10)];
   const details = document.createElement("p");
@@ -92,6 +92,7 @@ function renderRequest(item) {
     article.append(advance);
   }
   for (const source of item.sources) {
+  if(source.source_type==="ERP")continue;
   const evidence=node("button",source.document_name+" · стор. "+source.page);
   evidence.onclick=()=>run(async()=>{
     const image=await preview(source.document_id,source.page);
@@ -115,6 +116,7 @@ function renderRequest(item) {
 let projectDocuments = [];
 let scanVersion = 0;
 async function refresh() {
+  resetErp();
   scanVersion++;
   projectDocuments = [];
   el("workspace").hidden = true;
@@ -166,6 +168,7 @@ form("upload",async data => {
   el("upload").reset();
 });
 function clearDraft() {
+  delete el("request").dataset.erpVersion;
   el("request").reset();
   el("lines").replaceChildren();
   addLine();
@@ -180,7 +183,7 @@ form("request",async data => {
     quantity:row.elements.quantity.value,reserve:row.elements.reserve.value,stock:row.elements.stock.value,inbound:row.elements.inbound.value,delivery:row.elements.delivery.value || null
   }));
   await api(base()+"/calculations",JSON.stringify({
-    title:data.get("title"),calculation_type:"material_request",input_data:{items},
+    title:data.get("title"),calculation_type:"material_request",input_data:{items,erp_version:el("request").dataset.erpVersion},
     sources:Array.from(origins, ref => {
       const [document_id, page] = ref.split("/");
       return {document_id, page:Number(page)};
@@ -337,6 +340,7 @@ async function scanProject() {
     if (!Array.from(groups.values()).some(group => group.total)) return;
     if (Array.from(lines.children).some(row => row.elements.material.value || row.elements.quantity.value)
         && !confirm("Замінити поточні позиції чернетки вибраними матеріалами?")) return;
+    delete el("request").dataset.erpVersion;
     lines.replaceChildren();
     for (const group of groups.values()) {
       if (!group.total) continue;
