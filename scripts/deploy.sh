@@ -53,6 +53,56 @@ ensure_server_dependencies() {
   systemctl enable --now docker
 }
 
+# A restored VPS may lag behind the fresh Actions checkout, breaking TLS.
+check_release_clock() {
+  local release now host header stamp delta
+  release="$(stat -c %Y "$0")"
+  now="$(date +%s)"
+  if (( release <= now + 300 )); then
+    return
+  fi
+  echo "Server clock behind release by $((release - now)) seconds."
+  if systemctl is-active --quiet chrony || systemctl is-active --quiet chronyd; then
+    chronyc online || true
+    chronyc burst 4/4 || true
+  elif systemctl is-active --quiet systemd-timesyncd; then
+    systemctl restart systemd-timesyncd || true
+  else
+    timedatectl set-ntp true || true
+  fi
+  for _ in $(seq 1 12); do
+    sleep 2
+    if (( release <= $(date +%s) + 300 )); then
+      echo "Clock recovered via NTP."
+      return
+    fi
+  done
+  # Only advance a stale clock if two independent TLS-verified origin
+  # dates agree with each other and the fresh CI checkout.
+  local first=0
+  for host in github.com www.google.com www.cloudflare.com; do
+    header="$(curl -fsSI --max-time 8 -H 'Cache-Control: no-cache' "https://$host/" |
+      awk 'tolower($1)=="date:" {$1=""; sub(/\r$/, ""); print; exit}')" || continue
+    [[ -n "$header" ]] || continue
+    stamp="$(date -u -d "$header" +%s)" || continue
+    (( stamp >= release && stamp <= release + 900 )) || continue
+    if (( first > 0 )); then
+      delta=$((stamp - first))
+      if (( delta >= -30 && delta <= 30 && stamp > $(date +%s) + 300 )); then
+        date -u -s "@$stamp"
+        echo "Clock advanced after independent HTTPS time checks."
+        return
+      fi
+    fi
+    first="$stamp"
+  done
+  if (( release > $(date +%s) + 300 )); then
+    echo "Clock still behind release; check VPS time synchronization." >&2
+    exit 1
+  fi
+}
+
+check_release_clock
 ensure_server_dependencies
 cd "${APP_DIR}"
 
